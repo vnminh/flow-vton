@@ -265,6 +265,8 @@ Script chọn head cho từng model rồi sinh ảnh có và không khoanh vùng
 ## 5. Thời gian và tài nguyên
 
 <!-- TIMES -->
+**Đang đo trên RTX 4090 48 GB, sẽ điền vào đây.** Trước lúc đó, dùng `--test-speed 1` của B1 và dòng `s/image` mà mọi lệnh sinh ảnh in ra.
+<!-- /TIMES -->
 
 ## 6. Quy tắc
 
