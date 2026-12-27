@@ -80,7 +80,18 @@ Chỉ áp dụng cho các patch áo `j`. Phần nhìn vào người, nền và c
 
 **Đổi áo, 500 người ngẫu nhiên** (`GPh0.3` so với gốc): số điểm khớp SIFT với ảnh áo tăng **17,7%** (8,6 đến 27,4), FID gần như không đổi (22,65 → 22,75). Có ca hỏng: áo chụp nghiêng `02969_00` bị vỡ chữ.
 
-**Đang chạy, chưa có kết quả:** phần đúng áo trên cùng 500 người. Kết quả này quyết định có làm gói E hay không.
+| Thước đo, đúng áo, 500 người | So với gốc (khoảng tin cậy 95%) |
+| --- | --- |
+| LPIPS vùng áo, tất cả | **−1,0%** (−1,7 đến −0,3), 60% số áo tốt hơn |
+| LPIPS vùng áo, 67 áo nhiều hoạ tiết | **−2,6%** (−4,9 đến −0,2), 70% số áo tốt hơn |
+| Số điểm khớp SIFT, tất cả | +23,2% (+12,6 đến +35,1) |
+| FID | 17,92 → 18,02, gần như không đổi |
+
+LPIPS thay đổi quá 5%: 72 áo tốt lên, 46 áo xấu đi.
+
+Tính chung thì chưa đạt ngưỡng 2%, chỉ nhóm nhiều hoạ tiết đạt. **Gói E tạm hoãn**: ưu tiên giảm số áo xấu đi (B1) và chọn cấu hình tốt hơn (gói A) trước.
+
+Các việc A1–A6 và C1–C3 đang được chạy tự động (27/12/2026). Xem `scores/` trong [repo kết quả](https://huggingface.co/datasets/leevox/flow-vton-results) trước khi nhận việc, tránh chạy lại.
 
 **Điểm yếu cần các gói dưới đây trả lời:** 74 áo được chọn vì có đủ điểm khớp, chưa phải áo bất kỳ; mức giảm ở một áo điển hình chỉ khoảng 1,5%; mới thử một model và một bộ dữ liệu.
 

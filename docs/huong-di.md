@@ -179,7 +179,18 @@ Không có ảnh đáp án, nên đếm số điểm khớp SIFT giữa ảnh á
 
 **Lưu ý:** mạng warp được dạy bằng điểm khớp SIFT, nên thước đo này hơi có lợi cho mình. Cần khảo sát người xem để xác nhận.
 
-Phần **đúng áo** trên cùng 500 người đang chạy, chưa có kết quả.
+### Đúng áo: cùng 500 người ngẫu nhiên
+
+| Thước đo, đúng áo, 500 người | So với gốc (khoảng tin cậy 95%) |
+| --- | --- |
+| LPIPS vùng áo, tất cả | **−1,0%** (−1,7 đến −0,3), 60% số áo tốt hơn |
+| LPIPS vùng áo, 67 áo nhiều hoạ tiết | **−2,6%** (−4,9 đến −0,2), 70% số áo tốt hơn |
+| Số điểm khớp SIFT, tất cả | +23,2% (+12,6 đến +35,1) |
+| FID | 17,92 → 18,02, gần như không đổi |
+
+LPIPS thay đổi quá 5%: 72 áo tốt lên, 46 áo xấu đi.
+
+Trên áo bất kỳ, lợi ích là thật nhưng **nhỏ**: dưới ngưỡng 2% đặt ra lúc đầu. Nó tập trung ở áo nhiều hoạ tiết.
 
 ## 8. Làm được gì và chưa làm được gì
 
