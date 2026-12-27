@@ -1,16 +1,12 @@
-"""Matches between the garment photo and the person wearing it, in 512x384 pixels."""
-import sys
-
+"""SIFT matches between the garment photo and the person wearing it. Points are x, y in 0..1."""
 import cv2
 import numpy as np
-import torch
-import torch.nn.functional as F
 
-from .data import OLD
+SIZE = (1024, 768)
 
 
 def sift(person, cloth, region, cmask):
-    """Images and masks at 1024x768. Returns (M, 2) person and garment points at 512x384."""
+    """BGR images and bool masks at SIZE. Returns person and garment points in pixels at 512x384."""
     s = cv2.SIFT_create(8000, contrastThreshold=.01)
     grey = lambda im: cv2.createCLAHE(2., (8, 8)).apply(cv2.cvtColor(im, cv2.COLOR_BGR2GRAY))
     kp, dp = s.detectAndCompute(grey(person), region.astype(np.uint8) * 255)
@@ -26,9 +22,7 @@ def sift(person, cloth, region, cmask):
     good = [m for m in good if turn(m) < 60 and .4 < kp[m.queryIdx].size / kc[m.trainIdx].size < 2.5]
     if not good:
         return none, none
-    p = np.float32([kp[m.queryIdx].pt for m in good]) / 2 + .25
-    q = np.float32([kc[m.trainIdx].pt for m in good]) / 2 + .25
-    return p, q
+    return (np.float32([kp[m.queryIdx].pt for m in good]) / 2 + .25, np.float32([kc[m.trainIdx].pt for m in good]) / 2 + .25)
 
 
 def consistent(p, q, k=6, tol=6.):
@@ -45,39 +39,12 @@ def consistent(p, q, k=6, tol=6.):
     return keep
 
 
-class VJEPA:
-    MEAN, STD = (.485, .456, .406), (.229, .224, .225)
-
-    def __init__(self, device="cuda"):
-        sys.path.insert(0, str(OLD / "third_party/vjepa2"))
-        from app.vjepa_2_1.models import vision_transformer as vit
-        m = vit.vit_large(patch_size=16, img_size=(384, 384), num_frames=64, tubelet_size=2, use_sdpa=True, use_SiLU=False,
-                          wide_SiLU=True, uniform_power=False, use_rope=True, img_temporal_dim_size=1, interpolate_rope=True,
-                          n_output_distillation=1)
-        s = torch.load(OLD / "weights/vjepa2_1_vitl_dist_vitG_384.pt", map_location="cpu", mmap=True, weights_only=True)["ema_encoder"]
-        m.load_state_dict({k.replace("module.", "").replace("backbone.", ""): v for k, v in s.items()})
-        self.m, self.device = m.to(device).eval().requires_grad_(False), device
-
-    @torch.no_grad()
-    def __call__(self, bgr):
-        x = torch.from_numpy(bgr[..., ::-1].copy()).permute(2, 0, 1)[None].to(self.device).float() / 255
-        x = (x - x.new_tensor(self.MEAN)[:, None, None]) / x.new_tensor(self.STD)[:, None, None]
-        with torch.autocast(self.device, torch.bfloat16):
-            return self.m(x.unsqueeze(2))[0].float()
-
-
-def dense(fp, fc, region, cmask, grid, cell=8., back=1.5):
-    """Cycle-consistent nearest neighbours of dense features. cell: token size in 512x384 pixels."""
-    pick = lambda m: torch.from_numpy(cv2.resize(m.astype(np.float32), grid[::-1], interpolation=cv2.INTER_AREA) > .5).flatten()
-    ip, ic = pick(region).nonzero()[:, 0].to(fp.device), pick(cmask).nonzero()[:, 0].to(fp.device)
-    if len(ip) < 8 or len(ic) < 8:
+def matches(person, cloth, region, cmask):
+    """Consistent matches in 0..1. Empty when there is nothing to match (plain garments)."""
+    cv2.setNumThreads(1)
+    try:
+        p, q = sift(person, cloth, region, cmask)
+        k = consistent(p, q)
+        return p[k] / np.float32([384, 512]), q[k] / np.float32([384, 512])
+    except (cv2.error, ValueError, IndexError):
         return np.zeros((0, 2), np.float32), np.zeros((0, 2), np.float32)
-    a, b = fp[ip], fc[ic]
-    a, b = F.normalize(a - a.mean(0), dim=1), F.normalize(b - b.mean(0), dim=1)
-    sim = a @ b.T
-    to = sim.argmax(1)
-    ret = sim.argmax(0)[to]
-    xy = lambda i: torch.stack([i % grid[1], i // grid[1]], 1).float()
-    ok = (xy(ip[ret]) - xy(ip)).norm(dim=1) <= back
-    px = lambda i: ((xy(i) + .5) * cell).cpu().numpy()
-    return px(ip[ok]), px(ic[to[ok]])

@@ -2,10 +2,12 @@
 /*
 !/.gitignore
 !/README.md
-!/ke-hoach-flow-attention.md
+!/PLAN.md
+!/confirm-plan.md
 !/docs/
 !/flow_vton/
-!/scripts/
+!/run/
+!/steps/
 !/tests/
 __pycache__/
 *.pt

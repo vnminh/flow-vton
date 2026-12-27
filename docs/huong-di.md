@@ -1,96 +1,79 @@
-# Hướng đi: dùng flow để định hướng attention trong thử đồ
+# Hướng đi: dùng flow để khoanh vùng attention trong thử đồ
 
-Tài liệu này giải thích **làm gì, vì sao, hoạt động ra sao và bằng chứng đến đâu**. Muốn chạy thử nghiệm thì đọc [bản giao việc](../ke-hoach-flow-attention.md). Số liệu cập nhật ngày 27/12/2026.
+Tài liệu này giải thích ý tưởng, cách cài đặt và công thức. Cách chạy: [PLAN.md](../PLAN.md). Kết quả bước xác nhận: [confirm-plan.md](../confirm-plan.md).
 
-## 1. Bài toán
+## 1. Ý tưởng
 
-Đầu vào là ảnh một chiếc áo và ảnh một người. Đầu ra là ảnh người đó mặc chiếc áo ấy.
+**Bài toán.** Cho ảnh áo và ảnh người đã che vùng áo, vẽ người đó mặc chiếc áo. Model hiện nay hay đặt hình in và hoạ tiết sai chỗ.
 
-Model hiện nay vẽ người và vải rất thật, nhưng hay sai **chi tiết của áo**:
+**Attention** cho biết khi vẽ một ô trên người (patch, 16 × 16 pixel), model nhìn vào mỗi ô trên ảnh áo bao nhiêu. **Flow** cho biết mỗi điểm trên người ứng với điểm nào trên ảnh áo.
 
-1. **Sai vị trí:** hình in bị lệch, dải hoạ tiết bị mất hoặc nằm nhầm chỗ.
-2. **Sai nét:** chữ nhỏ bị méo, hoa văn mảnh bị nhoè.
-
-Hướng của mình nhắm vào lỗi thứ nhất.
-
-## 2. Hai khái niệm cần biết
-
-### Attention: model đang nhìn vào đâu
-
-Model chia ảnh thành các ô 16 × 16 pixel, gọi là **patch**. Ảnh 512 × 384 có 32 × 24 = 768 patch.
-
-Khi vẽ một patch trên người, model nhìn sang các patch khác để lấy thông tin. **Attention** là bảng điểm cho biết nó nhìn mỗi patch bao nhiêu, tổng bằng 1. Muốn vẽ đúng logo ở ngực thì patch ngực phải nhìn đúng chỗ có logo trên ảnh áo.
-
-Model không có một mà có **600 bảng attention** chạy cùng nhau, gọi là 600 **head** (25 block × 24). Mỗi head làm một việc: có head tìm vị trí tương ứng, có head lo màu, ánh sáng hay hình dáng.
-
-### Flow: điểm này trên người ứng với điểm nào trên áo
-
-**Flow** cho mỗi pixel trên người một toạ độ trên ảnh áo. Ví dụ pixel (200, 180) ở ngực ứng với điểm (190, 140) trên ảnh áo.
-
-Có flow là biết model **nên nhìn vào đâu**.
-
-## 3. Ý tưởng: đi ngược chiều Leffa
-
-[Leffa](https://arxiv.org/abs/2412.08486) lấy attention của model, đổi thành flow, rồi dùng flow đó làm loss khi train. Tức là **attention → flow**, và chỉ tác động lúc train.
-
-Mình đi ngược lại: **flow → attention**. Một mạng riêng đoán flow, rồi flow tác động thẳng lên attention **lúc sinh ảnh**.
+[Leffa](https://arxiv.org/abs/2412.08486) đổi attention thành flow rồi dùng làm loss khi train. Ta đi ngược lại: một mạng nhỏ đoán flow, rồi flow **giới hạn vùng áo mà attention được nhìn**, ngay lúc sinh ảnh.
 
 | | Leffa | Hướng này |
 | --- | --- | --- |
 | Chiều | Attention → flow | **Flow → attention** |
-| Tác động khi nào | Lúc train | Lúc sinh ảnh |
-| Phải train lại model lớn | Có | Không, chỉ train một mạng nhỏ |
-| Ai quyết định vị trí | Model lớn, được loss nhắc | Mạng warp riêng |
-
-Lý do thử hướng này: ở thí nghiệm trước, dạy attention bằng loss làm vị trí khớp đúng hơn (74% lên 81%) nhưng ảnh gần như không đổi.
-
-## 4. Cách hoạt động
+| Tác động lúc nào | Lúc train | Lúc sinh ảnh, và lúc train ở bước B4 |
+| Cần train lại model lớn | Có | Không bắt buộc |
 
 ```mermaid
-flowchart TD
-    subgraph W["Mạng warp (3,5 triệu tham số)"]
-        I["Ảnh áo + mặt nạ áo<br/>Người đã che áo + DensePose"] --> F["Flow"]
-    end
-    F --> S["Bước 1: đổi flow thành tỉ lệ pixel"]
-    S --> N["Bước 2: chọn vùng áo được nhìn"]
-    N --> G["Bước 3: khoanh vùng 58 head"]
-    subgraph M["FLUX.2 klein 4B + LoRA R0 (đóng băng)"]
-        G --> O["Ảnh người mặc áo"]
-    end
+flowchart LR
+    I["Áo + mặt nạ áo<br/>Người đã che áo + DensePose"] --> W["Mạng warp"]
+    W -->|"flow f"| S["Tỉ lệ pixel A<br/>độ phủ c"]
+    S --> R["Vùng được nhìn w"]
+    R --> G["Khoanh vùng các head<br/>đã nhìn đúng chỗ"]
+    I --> M["FLUX.2 klein 4B"]
+    G --> M
+    M --> O["Ảnh kết quả"]
 ```
 
-### Bước 1: từ flow ra tỉ lệ pixel
+## 2. Công thức
 
-Mỗi patch người có 256 pixel. Flow đưa từng pixel sang ảnh áo, rồi ta đếm xem bao nhiêu phần rơi vào mỗi patch áo.
+Ký hiệu: `i` là patch trên người, `j` là patch trên áo, `a(i, j)` là attention gốc của một head sau softmax.
 
-**Ví dụ:** trong 256 pixel của một patch ngực, 128 pixel rơi vào patch áo X, 64 pixel vào patch Y, 64 pixel không có điểm tương ứng vì bị tóc che.
+### Bước 1. Đoán flow
 
-- Tỉ lệ cho X là 0,5 và cho Y là 0,25.
-- **Độ phủ** `c` = 0,5 + 0,25 = 0,75. Đây là phần của patch mà flow có câu trả lời.
+Mạng warp (3,5 triệu tham số) nhận ảnh áo, mặt nạ áo, ảnh người đã che áo và DensePose, đều ở 256 × 192. Nó trả ra lưới 16 × 12 điểm, nội suy thành flow `f(p)`: điểm trên áo ứng với điểm `p` trên người.
 
-Công thức: `A(i, j) = (1/256) · Σ_p w_j(f(p))` và `c(i) = Σ_j A(i, j)`, với `f(p)` là điểm áo ứng với pixel `p`.
+Mạng học từ các điểm khớp SIFT `(p, q)` giữa ảnh áo và ảnh người thật:
 
-Code dùng **chia mềm**: mỗi pixel chia điểm cho 4 patch áo gần nhất theo khoảng cách, thay vì dồn hết vào một patch. Nhờ vậy vị trí nằm giữa hai patch không bị làm tròn.
+$$L_{warp} = \frac{1}{16}\,\text{mean}\!\left(\frac{e}{1 + e/32}\right) + 3\,L_{bend}, \qquad e = \lVert f(p) - q \rVert \text{ (pixel ở 512 × 384)}$$
 
-### Bước 2: chọn vùng được nhìn
+- Dạng phân số làm điểm khớp sai quá xa bớt ảnh hưởng.
+- `L_bend` phạt độ cong của lưới để flow trơn.
 
-Vùng `N(i)` gồm mọi patch áo có tỉ lệ lớn hơn 0, **nới thêm 1 patch** mỗi phía để bù cho sai số của flow.
+### Bước 2. Tỉ lệ pixel và độ phủ
 
-### Bước 3: khoanh vùng
+Với `P_i` là các điểm trong patch người `i`:
 
-Với mỗi head được chọn:
+$$A(i,j) = \frac{1}{|P_i|}\sum_{p \in P_i} v(p)\; b_j\big(f(p)\big), \qquad c(i) = \sum_j A(i,j)$$
 
-1. Giữ điểm của các patch áo trong vùng, xoá điểm của các patch áo ngoài vùng.
-2. Nhân phần còn lại lên để **tổng điểm dành cho áo không đổi**.
-3. Trộn với attention gốc theo độ phủ `c`. Chỗ flow không có câu trả lời thì model tự nhìn như cũ.
+- `v(p)` = 1 nếu `p` nằm trong vùng cần vẽ và `f(p)` rơi lên áo, ngược lại bằng 0.
+- `b_j` là **chia mềm**: một điểm chia trọng số cho 4 patch áo gần nhất.
+- `c(i)` là **độ phủ**: phần của patch mà flow có câu trả lời. Độ phủ cao không có nghĩa là flow đúng.
 
-`a_mới(i, j) = a(i, j) + α · c(i) · ( m(i) · k(i, j) / Σ_j k(i, j) − a(i, j) )`
+Ví dụ: một nửa patch rơi vào ô X, một phần tư vào ô Y, phần còn lại bị tóc che. Khi đó `A` = 0,5 và 0,25, còn `c` = 0,75.
 
-Trong đó `a` là attention gốc, `m(i)` là tổng điểm dành cho áo, `k` là điểm sau khi xoá phần ngoài vùng, `α` là độ mạnh (hiện bằng 1).
+### Bước 3. Vùng được nhìn
 
-**Ví dụ:** một head dành tổng 0,40 cho áo, độ phủ `c` = 0,75.
+| Dùng ở | Công thức | Ghi chú |
+| --- | --- | --- |
+| B3, B5, B6 | `w(i, j) = 1` nếu `A(i, j) > 0`, ngược lại 0 | Vùng cứng. Có thể nới thêm `r` patch, hiện `r = 0` |
+| B4 | `w(i, j) = (A + ε) / (A + τ)`, với `ε = 0,001`, `τ = 0,05` | Vùng mềm, để đạo hàm đi ngược về mạng warp |
 
-| Patch áo | Trong vùng? | Gốc | Sau khi xoá và nhân | Kết quả (75% mới + 25% gốc) |
+### Bước 4. Khoanh vùng
+
+$$m(i) = \sum_{j \in \text{áo}} a(i,j), \qquad a_{vùng}(i,j) = m(i)\,\frac{a(i,j)\,w(i,j)}{\sum_{j'} a(i,j')\,w(i,j')}$$
+
+$$a_{mới}(i,j) = c(i)\;a_{vùng}(i,j) + \big(1 - c(i)\big)\,a(i,j)$$
+
+- Trong vùng, head **vẫn giữ cách nhìn riêng**. Flow chỉ quyết định ô nào được giữ, không quyết định điểm số.
+- Tổng phần dành cho áo `m(i)` không đổi. Phần nhìn vào người, nền, câu lệnh cũng không đổi.
+- Chỗ flow không có câu trả lời (`c` = 0) thì attention giữ nguyên.
+
+**Ví dụ** với `m` = 0,40 và `c` = 0,75:
+
+| Patch áo | Trong vùng? | Gốc | Sau khi khoanh | Kết quả |
 | --- | --- | --- | --- | --- |
 | X | Có | 0,10 | 0,133 | 0,125 |
 | Y | Có | 0,15 | 0,200 | 0,1875 |
@@ -98,138 +81,59 @@ Trong đó `a` là attention gốc, `m(i)` là tổng điểm dành cho áo, `k`
 | T | Không | 0,10 | 0 | 0,025 |
 | **Tổng** | | **0,40** | **0,40** | **0,40** |
 
-Head vẫn nhìn Y nhiều nhất như trước. Nó chỉ bớt nhìn T, chỗ mà flow cho là sai. Phần nhìn vào người, nền và câu lệnh hoàn toàn không đổi.
+### Bước 5. Chọn head
 
-### Vì sao chỉ 58 head
+FLUX có 25 block × 24 = 600 head, phần lớn không làm việc tìm vị trí. Với mỗi head, đo phần attention áo nằm trong 24 pixel (ở cỡ 512 × 384) quanh điểm khớp `q`:
 
-Đa số head không làm việc tìm vị trí, nên ép chúng nhìn một chỗ sẽ làm hỏng việc khác.
+$$\text{điểm}(h) = \text{trung bình}_i\; \frac{\sum_{j:\,\lVert j - q_i\rVert \le 24} a_h(i,j)}{\sum_{j \in \text{áo}} a_h(i,j)}$$
 
-Ta chấm điểm từng head trên 8 áo chỉnh: bao nhiêu phần attention áo của nó nằm trong 1,5 patch quanh điểm đúng. Có **58/600 head** đạt từ 30% trở lên, chủ yếu ở block 14 đến 20. Chỉ các head này bị khoanh vùng.
+Chỉ khoanh các head có điểm từ **0,3**. Bước này dùng 16 cặp train mà mạng warp chưa học.
 
-## 5. Vì sao khoanh vùng mà không thay hẳn
+### Bước 6. Loss khi train
 
-Ý ban đầu là dùng thẳng bảng tỉ lệ pixel làm attention. Đã thử, và **chữ bị vỡ**: độ đúng của chữ trên áo chỉnh giảm từ 0,565 xuống 0.
+Với ảnh thật `x_0`, nhiễu `n`, thời điểm `t`, điều kiện `y`:
 
-Để tìm nguyên nhân, mình cho mọi head nhận attention **trung bình của chính model**, không dùng flow. Chữ vẫn vỡ (0,542 xuống 0,222). Vậy lỗi không nằm ở flow.
+$$L_{gen} = \big\lVert\, v_\theta\big((1-t)\,x_0 + t\,n,\; t,\; y\big) - (n - x_0) \big\rVert^2$$
 
-**Nguyên nhân:** flow chỉ tạo ra một bảng, nên thay hẳn là bắt mọi head nhìn giống hệt nhau. Sự khác nhau giữa các head trong cùng một vùng chính là thứ model dùng để vẽ nét nhỏ.
+$$\text{B1: } L = L_{gen} \qquad\qquad \text{B4: } L = L_{gen} + 0{,}1\,L_{warp}$$
 
-Khoanh vùng giữ được sự khác nhau đó: **flow quyết định nhìn ở đâu, model tự quyết định nhìn thế nào.**
+Ở B4, `L_gen` đi qua `w` để dạy cả mạng warp. `L_warp` giữ cho flow không trôi khỏi điểm khớp thật.
 
-Kết luận này chỉ đúng với model **chưa train lại**. Nếu train cùng attention mới thì kết quả có thể khác (nhánh T của gói E).
+## 3. Cài đặt
 
-## 6. Mạng warp
+**Thứ tự token:** `[câu lệnh 64 | người đang vẽ | người đã che áo | DensePose | áo]`. Ở 1024 × 768 mỗi ảnh có 64 × 48 = 3.072 token.
 
-### Lấy đáp án để dạy ở đâu
+**Base chỉ train attention** (1,13 tỉ tham số: Q, K, V và lớp ra). Các block đơn của FLUX gộp Q, K, V với MLP trong một ma trận, nên code tách ma trận đó làm hai và đóng băng phần MLP.
 
-Tập train có ảnh áo và ảnh người mặc đúng áo đó. Dùng **SIFT**, một thuật toán tìm các điểm giống nhau giữa hai ảnh, ta được các cặp điểm tương ứng. Các cặp không nhất quán với hàng xóm bị loại.
+**Tính khoanh vùng không cần lưu bảng attention.** Nhân `w` rồi chuẩn hoá lại tương đương với cộng `log w` vào điểm trước softmax, chỉ tính trên token áo. Vì vậy mỗi head được khoanh chỉ cần thêm 3 lần gọi attention chuẩn:
 
-Trong 10.647 cặp train, khoảng 3.370 cặp có từ 15 điểm khớp trở lên và được dùng: 3.035 để train, 337 để chọn checkpoint. Áo trơn hầu như không có điểm khớp nên ít được học.
+```text
+own  = attention(q, k, v chỉ giữ phần áo)      phần áo đang đóng góp
+mass = attention(q, k, 1 ở token áo)           m(i)
+near = attention(q, k_áo, v_áo, mask = log w)  attention trong vùng
+out  = out + c · (mass · near − own)
+```
 
-### Mạng và cách train
-
-| Mục | Nội dung |
-| --- | --- |
-| Đầu vào | Ảnh áo, mặt nạ áo, ảnh người **đã che áo**, DensePose; thu về 256 × 192 |
-| Cấu trúc | Hai bộ mã hoá CNN, một cho người và một cho áo, rồi 4 lớp transformer trộn thông tin |
-| Đầu ra | Toạ độ trên áo tại lưới 16 × 12 điểm, nội suy ra từng pixel |
-| Loss | Sai số toạ độ tại các điểm khớp (giảm ảnh hưởng của điểm sai xa) + phạt uốn cong |
-| Tăng cường dữ liệu | Lật ngang, dịch, xoay, phóng to thu nhỏ áo, đổi màu |
-| Thời gian | 120 vòng, khoảng 8 phút trên RTX 4090 |
-
-Mạng **không bao giờ thấy ảnh người mặc áo đáp án** ở đầu vào, nên dùng được khi đổi sang áo bất kỳ.
-
-### Độ chính xác
-
-| Nhóm áo validation | Độ lệch trung vị | Đoán đơn giản từ khung xương |
-| --- | --- | --- |
-| Có chữ | 13,7 px | khoảng 18–20 px |
-| Hoạ tiết | 15,6 px | khoảng 26–29 px |
-| Trơn (chỉ 6 áo) | 17,2 px | khoảng 30 px |
-
-Lệch khoảng 1 patch. Mục 7 cho thấy mức này là đủ dùng.
-
-## 7. Bằng chứng
-
-### Mặc lại đúng áo: 74 áo có chữ hoặc hoạ tiết
-
-LPIPS đo độ khác so với ảnh thật trong vùng áo, **càng thấp càng tốt**. "Flow đáp án" được khớp từ ảnh thật nên chỉ là mức trần, không dùng được thực tế.
-
-| Khoanh vùng theo | LPIPS so với gốc (khoảng tin cậy 95%) | Trả lời câu hỏi |
-| --- | --- | --- |
-| **Flow đoán được** | **−3,4%** (−5,9 đến −1,0) | Phương pháp có ích không: **có** |
-| Flow đáp án | −4,2% (−6,3 đến −2,5) | Mức trần là bao nhiêu |
-| Chỗ model tự nhìn, không flow | −0,4% (−1,7 đến +1,1) | Có phải chỉ do thu hẹp vùng nhìn: **không** |
-| Flow đáp án lệch 16 px | −5,6% (−8,4 đến −3,2) | Sai 1 patch có sao không: **không** |
-| Flow đáp án lệch 32 px | −1,2% (−4,2 đến +1,7) | Sai 2 patch: **hết tác dụng rõ** |
-| Flow đáp án dạng affine | −4,2% (−6,3 đến −2,4) | Có cần uốn cong không: **chưa thấy cần** |
-
-Flow của áo khác làm LPIPS **xấu đi 13%** (30 áo). Vậy vị trí đúng thật sự quan trọng.
-
-### Đổi áo: 500 người chọn ngẫu nhiên
-
-Không có ảnh đáp án, nên đếm số điểm khớp SIFT giữa ảnh áo và ảnh sinh. **Càng nhiều thì hoạ tiết càng được giữ.**
-
-| Thước đo | So với gốc (khoảng tin cậy 95%) |
-| --- | --- |
-| Số điểm khớp, cả 500 cặp | **+17,7%** (+8,6 đến +27,4) |
-| Số điểm khớp, 61 áo nhiều hoạ tiết | **+15,8%** (+6,6 đến +25,1) |
-| Độ giống áo theo DINOv2 | +0,8% (+0,3 đến +1,3) |
-| FID (thấp hơn là thật hơn) | 22,65 → 22,75, gần như không đổi |
-
-**Lưu ý:** mạng warp được dạy bằng điểm khớp SIFT, nên thước đo này hơi có lợi cho mình. Cần khảo sát người xem để xác nhận.
-
-### Đúng áo: cùng 500 người ngẫu nhiên
-
-| Thước đo, đúng áo, 500 người | So với gốc (khoảng tin cậy 95%) |
-| --- | --- |
-| LPIPS vùng áo, tất cả | **−1,0%** (−1,7 đến −0,3), 60% số áo tốt hơn |
-| LPIPS vùng áo, 67 áo nhiều hoạ tiết | **−2,6%** (−4,9 đến −0,2), 70% số áo tốt hơn |
-| Số điểm khớp SIFT, tất cả | +23,2% (+12,6 đến +35,1) |
-| FID | 17,92 → 18,02, gần như không đổi |
-
-LPIPS thay đổi quá 5%: 72 áo tốt lên, 46 áo xấu đi.
-
-Trên áo bất kỳ, lợi ích là thật nhưng **nhỏ**: dưới ngưỡng 2% đặt ra lúc đầu. Nó tập trung ở áo nhiều hoạ tiết.
-
-## 8. Làm được gì và chưa làm được gì
-
-**Làm được:**
-- Đưa hình in và mảng hoạ tiết về đúng chỗ.
-- Giữ lại chi tiết lớn mà bản gốc bỏ mất, ví dụ dải sọc ở gấu hay cổ chữ V.
-
-**Chưa làm được:**
-- **Không sửa nét chữ.** Độ đúng của chữ gần như không đổi (+0,005). Khoanh vùng chỉ chọn patch, không thêm chi tiết nhỏ hơn 16 px.
-- **Không giúp áo trơn.** 386/500 áo đổi gần như không có điểm khớp để cải thiện.
-- **Mức cải thiện điển hình nhỏ.** Trung vị khoảng 1,5% LPIPS; trung bình được kéo lên bởi một số áo sửa rất nhiều.
-- **Có thể làm hỏng khi flow sai.** Ví dụ áo "SHE RUNS THE CITY" chụp nghiêng bị vỡ chữ, trong khi bản gốc đọc được. Vì vậy mạng warp cần biết khi nào mình không chắc (việc B1).
-
-## 9. Điểm mới và cách viết cho đúng
-
-**Có thể nhận là của mình** (sau khi khảo sát D1 xác nhận):
-- Dùng flow đoán được để khoanh vùng attention người → áo ngay lúc sinh ảnh, không train lại model lớn.
-- Chỉ tác động lên các head tìm vị trí, chọn bằng phép đo.
-- Độ phủ `c` có sẵn từ cách đếm pixel, dùng để tự trả lại quyền cho model.
-- Phân tích vì sao thay hẳn attention thì hỏng, và flow được phép sai bao nhiêu.
-
-**Không được nói:**
-- "Lần đầu dùng flow điều khiển attention". [QWERTY](https://arxiv.org/abs/2607.01869) đã làm cho video.
-- "Lần đầu đếm điểm khớp theo patch". [SIFT-VTON](https://arxiv.org/abs/2605.01296) đã làm để dạy attention lúc train.
-- "Uốn cong mượt giúp ảnh tốt hơn". Affine đang cho kết quả ngang bằng.
-- "Cải thiện chữ". Số liệu chưa ủng hộ.
-
-## 10. Bản đồ code
+**Guidance:** khi train, 10% số mẫu bị bỏ ảnh áo. Khi sinh ảnh, kết quả = không áo + `cfg` × (có áo − không áo). Chỉ khoanh vùng ở nửa có áo.
 
 | File | Nhiệm vụ |
 | --- | --- |
-| `flow_vton/attention.py` | Bước 1: flow → tỉ lệ pixel và độ phủ |
-| `flow_vton/model.py` | Bước 2 và 3: chạy FLUX, can thiệp attention theo từng head |
-| `flow_vton/warpnet.py` | Mạng warp |
-| `flow_vton/match.py`, `warp.py`, `teacher.py` | Tìm điểm khớp và tạo flow đáp án |
-| `flow_vton/data.py` | Đọc dữ liệu, chia train và validation |
-| `scripts/s1_*.py` | Tạo điểm khớp cho áo validation, chọn áo đánh giá |
-| `scripts/s2_probe.py` | Chấm điểm từng head |
-| `scripts/s2_oracle.py` | **Sinh ảnh cho mọi nhánh** |
-| `scripts/s2_score.py`, `s4_score.py` | Chấm điểm ảnh |
-| `scripts/s3_matches.py`, `s3_train.py` | Tạo dữ liệu và train mạng warp |
-| `tests/test_model.py` | So phần can thiệp attention với cách tính trực tiếp |
+| `flow_vton/data.py` | Chia dữ liệu, đọc ảnh, tăng cường dữ liệu |
+| `flow_vton/match.py` | Điểm khớp SIFT |
+| `flow_vton/warpnet.py` | Mạng warp và loss (bước 1) |
+| `flow_vton/flow.py` | Flow → `A`, `c`, `w` (bước 2, 3) |
+| `flow_vton/gate.py` | Khoanh vùng, chấm điểm head (bước 4, 5). Dùng chung cho mọi model |
+| `flow_vton/flux.py` | FLUX: tách ma trận, nạp và lưu trọng số, sinh ảnh |
+| `flow_vton/cli.py` | Phần chung của các lệnh sinh ảnh |
+| `steps/*.py` | Từng việc: `prepare`, `train`, `matches`, `train_warp`, `probe`, `generate`, `baselines`, `evaluate`, `view` |
+| `run/*.sh` | Từng bước B0–B6 của kế hoạch |
+| `tests/` | So khoanh vùng với cách tính trực tiếp, nạp lại trọng số, đường đi của đạo hàm |
+
+## 4. Cách viết cho đúng trong bài báo
+
+**Có thể nhận:** dùng flow đoán được để khoanh vùng attention người → áo khi thử đồ; chỉ tác động lên các head tìm vị trí, chọn bằng phép đo; dùng độ phủ để trả quyền lại cho model.
+
+**Không được nói:**
+- "Lần đầu dùng flow điều khiển attention": [QWERTY](https://arxiv.org/abs/2607.01869) đã làm cho video.
+- "Lần đầu đếm điểm khớp theo patch": [SIFT-VTON](https://arxiv.org/abs/2605.01296) đã làm để dạy attention lúc train.
+- "Uốn cong mượt giúp ảnh tốt hơn": ở bước xác nhận, flow affine cho kết quả ngang bằng.
