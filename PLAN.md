@@ -260,7 +260,17 @@ Script chọn head cho từng model rồi sinh ảnh có và không khoanh vùng
 - Cách này chỉ dùng được khi model đưa token áo vào self-attention. Cả ba model trên đều vậy.
 - Leffa đã được dạy attention đúng chỗ, nên dự đoán lợi ích ở Leffa **nhỏ nhất**.
 
-<!-- B6EARLY -->
+**Đã thử sớm trên CatVTON, chưa thấy lợi ích** (27/12/2026; 40 người validation, đúng áo, 512 × 384, 20 bước, khoanh 14/128 head):
+
+| Thước đo | CatVTON | + khoanh vùng | Thay đổi (95%) |
+| --- | --- | --- | --- |
+| `lpips_garment` | 0,4070 | 0,4073 | +0,1% (−2,2 đến +2,4), không đổi |
+| `lpips_sq` | 0,1066 | 0,1083 | **+1,6%** (+0,2 đến +3,0), hơi xấu đi |
+| `sift` | 5,2 | 7,3 | +39% (−10 đến +91), chưa chắc chắn |
+
+- Chữ "ESPRIT" trên một áo bị vỡ thêm khi khoanh vùng.
+- Chưa phải kết luận: ít người, cỡ nhỏ, và các ảnh này nằm trong tập train của CatVTON.
+- Trước khi chạy B6 đầy đủ, thử `--radius 1` và `--radius 2` trên `--split val --limit 100`. Nếu vẫn không lợi thì **bỏ B6**, dồn máy cho B1 và B4.
 
 ## 5. Thời gian và tài nguyên
 
