@@ -34,6 +34,7 @@ def unpack(archive):
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--zip", default="")
+    ap.add_argument("--flux", type=int, default=1, help="0: only the data")
     a = ap.parse_args()
     if a.zip:
         unpack(a.zip)
@@ -43,6 +44,8 @@ if __name__ == "__main__":
             if found != n and (split, found) != ("test", n + 1):   # one archive carries an extra test entry
                 raise SystemExit(f"{data.DATA / split / kind}: {found} files, expected {n}")
     assert (data.DATA / "test_pairs.txt").exists(), "test_pairs.txt is missing"
+    if not a.flux:
+        raise SystemExit(print("data", data.DATA))
     prompt = data.REPO / "weights/prompt.pt"
     from huggingface_hub import snapshot_download
     parts = ["transformer/*", "vae/*"] + ([] if prompt.exists() else ["text_encoder/*", "tokenizer/*"])

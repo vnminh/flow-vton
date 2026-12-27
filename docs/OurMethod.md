@@ -1,6 +1,6 @@
 # Hướng đi: dùng flow để khoanh vùng attention trong thử đồ
 
-Tài liệu này giải thích ý tưởng, cách cài đặt và công thức. Cách chạy: [PLAN.md](../PLAN.md). Kết quả bước xác nhận: [confirm-plan.md](../confirm-plan.md).
+Tài liệu này giải thích ý tưởng, cách cài đặt và công thức. Cách chạy: [FromIDM-plan.md](../FromIDM-plan.md). Kết quả bước xác nhận: [confirm-plan.md](../confirm-plan.md).
 
 ## 1. Ý tưởng
 

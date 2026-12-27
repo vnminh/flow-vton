@@ -147,3 +147,31 @@ def test_match_loss_prefers_the_right_flow():
     f = WarpNet().base
     p = torch.rand(1, 50, 2)
     assert match_loss(f, torch.stack([p, p], 1)) < match_loss(f, torch.stack([p, p + .1], 1))
+
+
+def test_radius_choice_needs_a_clear_gain():
+    import numpy as np
+    from choose_radius import judge
+    r = np.random.default_rng(0)
+    base, printed = r.uniform(.2, .4, 100), np.arange(100) < 30
+    noise = lambda size: r.normal(0, size, 100)
+    better = np.where(printed, -.02, 0) + noise(.01)
+    assert judge({"idm": base, "r0": base + .01 + noise(.01), "r1": base + better}, printed, "idm")[1:] == (0, "r1")
+    assert judge({"idm": base, "r0": base + .01 + noise(.01)}, printed, "idm")[1] == 4
+    wide = noise(.05)
+    assert judge({"idm": base, "r0": base - .005 + wide - wide.mean()}, printed & False, "idm")[1] == 3
+
+
+def test_gate_fits_the_attention_of_a_unet():
+    """The hook of steps/baselines.py on [person | garment] tokens: only the guided half and the person tokens change."""
+    from baselines import Hooked
+    from diffusers.models.attention_processor import Attention, AttnProcessor2_0
+    torch.manual_seed(0)
+    att, x = Attention(32, heads=2, dim_head=16), torch.randn(2, 2 * N, 32)
+    base = att(x)
+    c = gate.Controller({"a.attn1.processor": torch.tensor([1])})
+    c.mode, c.regions = "gate", regions(1)[0]
+    att.set_processor(Hooked("a.attn1.processor", AttnProcessor2_0(), c))
+    new = att(x)
+    assert torch.allclose(new[0], base[0], atol=1e-5) and torch.allclose(new[1, N:], base[1, N:], atol=1e-5)
+    assert (new[1, :N] - base[1, :N]).abs().max() > 1e-4 and F.scaled_dot_product_attention is gate.SDPA

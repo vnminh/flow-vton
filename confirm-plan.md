@@ -1,7 +1,7 @@
 # Bước xác nhận: khoanh vùng attention bằng flow có đáng làm không
 
-- **Trạng thái:** xong phần chính, ngày 27/12/2026. Bước tiếp theo: [PLAN.md](PLAN.md)
-- **Phương pháp và công thức:** [docs/huong-di.md](docs/huong-di.md)
+- **Trạng thái:** xong phần chính, ngày 27/12/2026. Bước tiếp theo: [FromIDM-plan.md](FromIDM-plan.md)
+- **Phương pháp và công thức:** [docs/OurMethod.md](docs/OurMethod.md)
 - **Code của bước này:** `git checkout confirm-v1` (đã thay bằng code mới gọn hơn). Bản giao việc cũ cũng nằm ở đó.
 - **Ảnh và điểm số gốc:** [Hugging Face](https://huggingface.co/datasets/leevox/flow-vton-results), riêng tư
 
@@ -14,7 +14,7 @@
 - **Ở 1024 × 768, người ngẫu nhiên:** áo nhiều hoạ tiết giảm LPIPS **9,0%** (2,4 đến 16,0%), số điểm khớp hoạ tiết gấp đôi.
 - **Áo bất kỳ thì lợi ích nhỏ hơn:** LPIPS giảm 1,0% ở 512 (0,3 đến 1,7%); ở 1024 giảm 2,5% nhưng chưa chắc chắn.
 
-Bước này dùng LoRA R0 làm base cho nhẹ. R0 chưa đủ mạnh để so với các model công bố, nên PLAN.md bắt đầu bằng việc train base.
+Bước này dùng LoRA R0 làm base cho nhẹ. R0 chưa đủ mạnh để so với các model công bố, nên có hai kế hoạch: đi từ IDM-VTON có sẵn (FromIDM-plan.md, làm trước) và train base riêng (FromBase-plan.md).
 
 ## Cấu hình đã khoá
 
@@ -88,4 +88,4 @@ Bước này dùng LoRA R0 làm base cho nhẹ. R0 chưa đủ mạnh để so v
 
 - **Số head** (A1): dừng ở 21 áo mỗi nhánh để dồn máy cho 1024 × 768. **Độ mạnh, bước khử nhiễu, seed khác, 28 bước** (A3–A6, C1–C3): chưa chạy.
 - Các số trên lấy từ validation tách ra từ tập train. Tập test chưa được dùng.
-- Mới thử trên một base là R0. PLAN.md trả lời phần này bằng B1 (base mạnh hơn) và B6 (model khác).
+- Mới thử trên một base là R0. FromIDM-plan.md trả lời phần này trên IDM-VTON.

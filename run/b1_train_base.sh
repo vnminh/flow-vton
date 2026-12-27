@@ -13,7 +13,7 @@
 WEIGHT=weights/R0.pt; OUT=runs/b1; STEPS=20000; BATCH=2; ACCUM=8; LR=1e-5; SIZE=1024x768; TEST_SPEED=0; GUIDANCE="1 1.5 2 2.5"; CHECK=100
 OPTIONS="WEIGHT OUT STEPS BATCH ACCUM LR SIZE TEST_SPEED GUIDANCE CHECK"
 source "$(dirname "$0")/lib.sh"; options "$@"
-need "$WEIGHT" "R0.pt: see PLAN.md, section 'Files to download'"; need weights/prompt.pt "run/b0_setup.sh"
+need "$WEIGHT" "R0.pt: see FromBase-plan.md, section 'Files to download'"; need weights/prompt.pt "run/b0_setup.sh"
 train() { torchrun --standalone --nproc_per_node "$GPUS" steps/train.py --weight "$WEIGHT" --size "$SIZE" --steps "$STEPS" --batch "$BATCH" --accum "$ACCUM" --lr "$LR" "$@"; }
 if [[ $TEST_SPEED != 0 ]]; then
   d=$(mktemp -d); train --out "$d" --stop-after 50 --val-images 8; rm -r "$d"; exit

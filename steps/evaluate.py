@@ -20,6 +20,7 @@ from flow_vton import data, match
 
 SIZE = (1024, 768)
 LOWER = ("lpips", "lpips_sq", "lpips_garment", "fid", "kid")
+PRINTED = 20        # SIFT matches
 
 
 def load(folder, item):
@@ -85,21 +86,31 @@ def real_photos(split):
     return out
 
 
-def distribution(folder, names, real, work):
-    """FID and KID of exactly these items, at the common size."""
+def features(folder):
+    from cleanfid import fid
+    return fid.get_folder_features(str(folder), fid.build_feature_extractor("clean", "cuda"), num_workers=8, device=torch.device("cuda"), mode="clean", verbose=False)
+
+
+def distribution(folder, names, split, work):
+    """FID and KID of exactly these items, at the common size. The features of the real photos are computed once and kept."""
     import shutil
     import scipy.linalg
     from cleanfid import fid
     if not getattr(fid, "patched", False):
         root = scipy.linalg.sqrtm
         fid.linalg.sqrtm, fid.patched = lambda a, disp=False: (root(a), 0.), True     # newer SciPy dropped the argument
+    kept = data.REPO / f"cache/real_{split}.npy"
+    if not kept.exists():
+        np.save(kept, features(real_photos(split)))
+    shutil.rmtree(work, ignore_errors=True)
     work.mkdir(parents=True)
     for n in names:
         cv2.imwrite(str(work / f"{n}.png"), load(folder, n))
-    kw = dict(verbose=False, num_workers=8)
-    r = fid.compute_fid(str(work), str(real), **kw), 1000 * fid.compute_kid(str(work), str(real), **kw)
+    x, y = features(work), np.load(kept)
     shutil.rmtree(work)
-    return [float(v) for v in r]
+    np.random.seed(0)
+    moments = lambda f: (f.mean(0), np.cov(f, rowvar=False))
+    return [float(fid.frechet_distance(*moments(x), *moments(y))), 1000 * float(fid.kernel_distance(x, y))]
 
 
 def interval(d):
@@ -107,11 +118,20 @@ def interval(d):
     return np.quantile(d[r.integers(0, len(d), (5000, len(d)))].mean(1), (.025, .975))
 
 
+def change(new, old, lower):
+    d, base = new - old, abs(old.mean())
+    if base == 0:
+        return "n/a"
+    lo, hi = interval(d)
+    return f"{100 * d.mean() / base:+.1f}% [{100 * lo / base:+.1f}, {100 * hi / base:+.1f}], {((d < 0) if lower else (d > 0)).mean():.0%}"
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--arm", action="append", required=True, help="NAME=FOLDER, the first one is the reference")
     ap.add_argument("--split", choices=["val", "test"], default="test")
     ap.add_argument("--setting", choices=["paired", "unpaired"], required=True)
+    ap.add_argument("--against", action="append", default=[], help="NAME of another arm to compare with; may be repeated")
     ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--out", required=True, help="writes OUT.md and OUT.json")
     a = ap.parse_args()
@@ -127,23 +147,25 @@ if __name__ == "__main__":
     net = Networks(paired)
     rows = [per_image(net, files, x, arms.values(), paired) for x in items]
     score |= {k: np.array([r[k] for r in rows]).T for k in rows[0]}
-    dist = [distribution(f, items, real_photos(a.split), out.parent / f".fid_{out.name}") if len(items) > 1 else [float("nan")] * 2 for f in arms.values()]
+    dist = [distribution(f, items, a.split, out.parent / f".fid_{out.name}") if len(items) > 1 else [float("nan")] * 2 for f in arms.values()]
     keys = [k for k in ("ssim", "lpips", "lpips_sq", "lpips_garment", "sift", "dino") if k in score]
     arrow = lambda k: "↓" if k in LOWER else "↑"
     lines = [f"# {a.split}, {a.setting}, {len(items)} images at {SIZE[0]}x{SIZE[1]}", "",
              "| | " + " | ".join(f"{k} {arrow(k)}" for k in ["fid", "kid"] + keys) + " |", "| --- " * (len(keys) + 3) + "|"]
     for i, name in enumerate(arms):
         lines.append(f"| {name} | {dist[i][0]:.2f} | {dist[i][1]:.2f} | " + " | ".join(f"{score[k][i].mean():.4f}" for k in keys) + " |")
-    if len(arms) > 1:
-        lines += ["", f"Change against **{next(iter(arms))}** (95% interval; share of images that improve):", "",
+    names, printed = list(arms), score["sift"].mean(0) >= PRINTED
+    for ref in dict.fromkeys(names[:1] + a.against):
+        if len(arms) == 1:
+            break
+        lines += ["", f"Change against **{ref}** (95% interval; share of images that improve):", "",
                   "| | " + " | ".join(f"{k} {arrow(k)}" for k in keys) + " |", "| --- " * (len(keys) + 1) + "|"]
-        for i, name in list(enumerate(arms))[1:]:
-            cells = []
-            for k in keys:
-                d, base = score[k][i] - score[k][0], abs(score[k][0].mean()) + 1e-12
-                lo, hi = interval(d)
-                cells.append(f"{100 * d.mean() / base:+.1f}% [{100 * lo / base:+.1f}, {100 * hi / base:+.1f}], {((d < 0) if k in LOWER else (d > 0)).mean():.0%}")
-            lines.append(f"| {name} | " + " | ".join(cells) + " |")
+        for name in names:
+            for label, use in (("", printed | True), (f", {printed.sum()} printed garments", printed)):
+                if name != ref and use.sum() > (0 if not label else 1):
+                    cells = [change(score[k][names.index(name)][use], score[k][names.index(ref)][use], k in LOWER) for k in keys]
+                    lines.append(f"| {name}{label} | " + " | ".join(cells) + " |")
+    lines += ["", f"Printed garments: at least {PRINTED} SIFT matches, averaged over the rows of the table."]
     if len(items) < 1000:
         lines += ["", "FID and KID on fewer than 1000 images are biased: compare them only within this table."]
     out.parent.mkdir(parents=True, exist_ok=True)

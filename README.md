@@ -4,13 +4,14 @@ Thử đồ ảo: một mạng nhỏ đoán mỗi điểm trên người ứng v
 
 | Tài liệu | Nội dung |
 | --- | --- |
-| [PLAN.md](PLAN.md) | **Kế hoạch và cách chạy** từng bước B0–B6 |
-| [docs/huong-di.md](docs/huong-di.md) | Ý tưởng, công thức, cách cài đặt |
+| [FromIDM-plan.md](FromIDM-plan.md) | **Kế hoạch đang làm:** gắn khoanh vùng vào IDM-VTON, so với Leffa |
+| [FromBase-plan.md](FromBase-plan.md) | Để sau: train base FLUX riêng, các bước B0–B6 |
+| [docs/OurMethod.md](docs/OurMethod.md) | Ý tưởng, công thức, cách cài đặt |
 | [confirm-plan.md](confirm-plan.md) | Kết quả bước xác nhận |
 
 ```bash
-bash run/b0_setup.sh --zip /workspace/zalando-hd-resized.zip   # cài đặt
-bash run/b1_train_base.sh --help                               # mọi script đều có --help
+bash run/idm_all.sh --zip /workspace/zalando-hd-resized.zip   # toàn bộ kế hoạch đang làm
+bash run/idm_all.sh --help                                    # mọi script đều có --help
 ```
 
-Repo chỉ chứa code và tài liệu. Dữ liệu và trọng số: xem mục "Tải trước" trong PLAN.md.
+Repo chỉ chứa code và tài liệu. Dữ liệu và trọng số: xem mục "Tải trước" trong từng kế hoạch.

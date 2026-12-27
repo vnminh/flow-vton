@@ -70,7 +70,7 @@ class CatVTON:
         t = lambda im: data.to_tensor(im)
         mask = torch.stack([torch.from_numpy(d["hidden"])[None].float() for d in batch])
         return self.pipe(torch.stack([t(p) for p in people]), torch.stack([t(d["garment"]) for d in batch]), mask, num_inference_steps=steps,
-                         guidance_scale=cfg, height=self.size[0], width=self.size[1], generator=torch.Generator("cuda").manual_seed(seed))
+                         guidance_scale=cfg, height=self.size[0], width=self.size[1], generator=torch.Generator("cuda").manual_seed(noise_seed(items[0], seed) % 2 ** 31))
 
 
 class Leffa:
@@ -88,6 +88,7 @@ class Leffa:
     def __call__(self, people, batch, items, split, seed, steps, cfg):
         x = self.transform({"src_image": [rgb(p) for p in people], "ref_image": [rgb(d["garment"]) for d in batch],
                             "mask": [grey(d["hidden"]) for d in batch], "densepose": [rgb(d["densepose"]) for d in batch]})
+        seed = noise_seed(items[0], seed) % 2 ** 31
         torch.manual_seed(seed)         # their pipeline draws the first noise from the global generator
         return self.run(x, num_inference_steps=steps, guidance_scale=cfg, seed=seed)["generated_image"]
 
@@ -136,7 +137,7 @@ class IDM:
             pos, neg, pool, neg_pool = self.pipe.encode_prompt(["model is wearing a " + w for w in words], do_classifier_free_guidance=True, **text)
             cloth = self.pipe.encode_prompt(["a photo of " + w for w in words], do_classifier_free_guidance=False, **text)[0]
             return self.pipe(prompt_embeds=pos, negative_prompt_embeds=neg, pooled_prompt_embeds=pool, negative_pooled_prompt_embeds=neg_pool,
-                             num_inference_steps=steps, generator=torch.Generator("cuda").manual_seed(seed), strength=1., pose_img=stack([d["densepose"] for d in batch]),
+                             num_inference_steps=steps, generator=[torch.Generator("cuda").manual_seed(noise_seed(x, seed)) for x in items], strength=1., pose_img=stack([d["densepose"] for d in batch]),
                              text_embeds_cloth=cloth, cloth=stack([d["garment"] for d in batch]).to("cuda"),
                              mask_image=torch.stack([torch.from_numpy(d["hidden"])[None].float() for d in batch]), image=stack(people) / 2 + .5,
                              height=self.size[0], width=self.size[1], guidance_scale=cfg, ip_adapter_image=clip)[0]
@@ -178,7 +179,7 @@ def main():
             control.points = [points[part[0]]]
         elif control:
             aim(batch)
-        images = model([files.person(x, a.size) for x in part], batch, part, a.split, noise_seed(part[0], a.seed) % 2 ** 31, steps, cfg)
+        images = model([files.person(x, a.size) for x in part], batch, part, a.split, a.seed, steps, cfg)
         if not a.probe:
             for x, im in zip(part, images):
                 save(Path(a.out) / f"{x}.png", np.array(im.convert("RGB"))[..., ::-1])
