@@ -274,9 +274,29 @@ Script chọn head cho từng model rồi sinh ảnh có và không khoanh vùng
 
 ## 5. Thời gian và tài nguyên
 
-<!-- TIMES -->
-**Đang đo trên RTX 4090 48 GB, sẽ điền vào đây.** Trước lúc đó, dùng `--test-speed 1` của B1 và dòng `s/image` mà mọi lệnh sinh ảnh in ra.
-<!-- /TIMES -->
+RTX 4090 48 GB, 1024 × 768. Chỉ tốc độ sinh ảnh là **đo được**; phần còn lại là ước tính.
+
+| Việc | Thời gian | Nguồn |
+| --- | --- | --- |
+| Sinh 1 ảnh, 28 bước, `cfg` = 1 | **31 giây**, 16,7 GB khi batch 4 | Đo 27/12/2026, 8 ảnh |
+| Sinh 1 ảnh, `cfg` khác 1 | Khoảng 62 giây | Gấp đôi, vì chạy model 2 lần |
+| B1, 20.000 bước | **Khoảng 150 giờ** | Suy từ tốc độ train ở 512. **Phải đo bằng `--test-speed 1`** |
+| B1, chọn guidance (4 giá trị × 100 ảnh) | Khoảng 6 giờ | Giảm bằng `--check 40` |
+| B2 | Khoảng 10 phút GPU, thêm phần CPU tìm điểm khớp | Lần chạy trước |
+| B3 với `--limit 500` | 17 giờ, hoặc 35 giờ nếu `cfg` khác 1 | 2.000 ảnh |
+| B4, train 2 × 3.000 bước | Khoảng 45 giờ, cộng phần sinh ảnh như B3 | Suy từ B1 |
+
+**Cách giảm chi phí:**
+
+- **Sinh ảnh:** `--limit 200 --steps 12` khi thử, chỉ dùng 28 bước cho bảng cuối. Đổi `--steps` thì đổi `--out`.
+- **Train theo hai giai đoạn như Leffa:** học phần lớn ở 512 × 384 (nhanh hơn khoảng 4 lần), rồi tinh chỉnh ở 1024 × 768.
+
+  ```bash
+  bash run/b1_train_base.sh --weight weights/R0.pt --size 512x384 --steps 20000 --out runs/b1_512       # khoảng 40 giờ
+  bash run/b1_train_base.sh --weight runs/b1_512/weights.pt --size 1024x768 --steps 5000 --out runs/b1  # khoảng 40 giờ
+  ```
+
+- **Chưa kiểm chứng trên máy thật:** bộ nhớ của B1 ở batch 2, chạy tiếp sau khi ngắt, và chạy Leffa, IDM-VTON. Máy thuê hết giờ trước khi tới các phần này.
 
 ## 6. Quy tắc
 

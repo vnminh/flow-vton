@@ -11,7 +11,8 @@
 
 - **Ở 1024 × 768, chữ đúng hơn rõ:** 0,780 → **0,840** (+0,060, khoảng tin cậy 95%: 0,019 đến 0,105).
 - **Ở 512 × 384, LPIPS vùng áo giảm 3,4%** (1,0 đến 5,9%) trên áo có chữ hoặc hoạ tiết.
-- **Trên người và áo bất kỳ, lợi ích nhỏ hơn:** LPIPS giảm 1,0% (0,3 đến 1,7%).
+- **Ở 1024 × 768, người ngẫu nhiên:** áo nhiều hoạ tiết giảm LPIPS **9,0%** (2,4 đến 16,0%), số điểm khớp hoạ tiết gấp đôi.
+- **Áo bất kỳ thì lợi ích nhỏ hơn:** LPIPS giảm 1,0% ở 512 (0,3 đến 1,7%); ở 1024 giảm 2,5% nhưng chưa chắc chắn.
 
 Bước này dùng LoRA R0 làm base cho nhẹ. R0 chưa đủ mạnh để so với các model công bố, nên PLAN.md bắt đầu bằng việc train base.
 
@@ -37,7 +38,19 @@ Bước này dùng LoRA R0 làm base cho nhẹ. R0 chưa đủ mạnh để so v
 
 49/74 áo tốt hơn theo LPIPS.
 
-<!-- C6RANDOM -->
+**111 người ngẫu nhiên, không chọn áo:**
+
+| Thước đo | Đúng áo | Đổi áo |
+| --- | --- | --- |
+| LPIPS vùng áo, tất cả | −2,5% (−6,0 đến +0,9), chưa chắc chắn | Không đo được |
+| **LPIPS vùng áo, 26 áo nhiều hoạ tiết** | **−9,0%** (−16,0 đến −2,4) | Không đo được |
+| Số điểm khớp SIFT | 13,5 → 27,4, **gấp đôi** (+40% đến +190%) | 13,9 → 28,2, **gấp đôi** (+43% đến +181%) |
+| DINO, áo giống ảnh gốc | +3,6% (2,1 đến 5,2) | +2,2% (0,6 đến 3,6) |
+| FID | 47,8 → 47,6 | 50,9 → 51,2 |
+
+- Trong 26 áo nhiều hoạ tiết: 15 áo tốt lên quá 5%, 5 áo xấu đi quá 5%. Tính cả 111 áo: 37 tốt lên, 22 xấu đi.
+- **Lưu ý khi đọc:** R0 chỉ học ở 512 × 384 nên ở 1024 nó hay mất hẳn hình in. Một phần lợi ích là do khoanh vùng bù cho điểm yếu này. Base train thẳng ở 1024 (B1) có thể được lợi ít hơn.
+- SIFT cũng là thứ dùng để dạy mạng warp, nên thước đo này hơi có lợi cho ta.
 
 ## Kết quả ở 512 × 384
 
