@@ -15,7 +15,8 @@ Repo chỉ chứa code và tài liệu. Trọng số, dữ liệu, ảnh kết q
 | FLUX.2 klein base 4B (7,4 GB) | [Hugging Face](https://huggingface.co/black-forest-labs/FLUX.2-klein-base-4B), script cài đặt tự tải | `weights/flux2/` |
 | VITON-HD, `zalando-hd-resized.zip` (4,9 GB) | [Trang của tác giả](https://github.com/shadow2496/VITON-HD) | script cài đặt tự giải nén |
 | LoRA R0 | [Hugging Face](https://huggingface.co/leevox/jepa-vton-runs/blob/main/runs/R0_s1/last.pt), **repo riêng tư, cần được cấp quyền** | đã có trong `tai-nguyen.tar.gz` |
-| `tai-nguyen.tar.gz` (161 MB): LoRA R0, mạng warp, điểm khớp, danh sách áo | **Chưa có link, hỏi trưởng nhóm** | giải nén cạnh thư mục `flow-vton/` |
+| `tai-nguyen.tar.gz` (161 MB): LoRA R0, mạng warp, điểm khớp, danh sách áo | [Hugging Face](https://huggingface.co/datasets/leevox/flow-vton-results/blob/main/tai-nguyen.tar.gz), **riêng tư, cần được cấp quyền** | giải nén cạnh thư mục `flow-vton/` |
+| Ảnh và điểm số các lần chạy | [Hugging Face](https://huggingface.co/datasets/leevox/flow-vton-results), cùng repo trên: `images/`, `scores/` | `results/` |
 
 ## Cài đặt trên máy thuê
 
