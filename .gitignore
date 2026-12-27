@@ -1,0 +1,18 @@
+# Only code and documents are tracked. Weights, data, caches and images: see README.md.
+/*
+!/.gitignore
+!/README.md
+!/ke-hoach-flow-attention.md
+!/docs/
+!/flow_vton/
+!/scripts/
+!/tests/
+__pycache__/
+*.pt
+*.npz
+*.safetensors
+*.png
+*.jpg
+*.zip
+*.tar.gz
+.env
