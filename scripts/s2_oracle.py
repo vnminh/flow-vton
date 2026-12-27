@@ -24,7 +24,7 @@ from flow_vton.attention import flow_to_attention
 from flow_vton.model import VAE, Control, load_flux
 from flow_vton.teacher import teacher
 
-GRID, FOLDERS = (32, 24), ("agnostic-v3.2", "image-densepose", "cloth")
+GRID, FOLDERS = (data.H // 16, data.W // 16), ("agnostic-v3.2", "image-densepose", "cloth")
 
 
 def person(name):
@@ -48,6 +48,7 @@ def flow_for(arm, name, names):
         name = names[(names.index(name) + 1) % len(names)]
     if arm[1:2] == "P":
         return predicted(name)
+    assert data.SCALE == 1, "the teacher flow is fitted at 512x384"
     c, v = teacher(name)
     if arm[1:2] == "A":  # best affine map of the teacher flow: is a bending warp needed at all?
         y, x = torch.where(v)
@@ -87,10 +88,11 @@ def predicted(name):
 
 
 def control(jobs, names, blocks=25):
+    N = GRID[0] * GRID[1]
     att, conf, strength = [], [], torch.zeros(len(jobs), blocks, 24)
     for b, (n, arm) in enumerate(jobs):
         if arm.startswith("O0"):
-            att.append(torch.zeros(768, 768)), conf.append(torch.zeros(768))
+            att.append(torch.zeros(N, N)), conf.append(torch.zeros(N))
             continue
         a, c = flow_to_attention(*flow_for(arm, n, names), (data.H, data.W), soft=arm[1:2] != "2")
         att.append(a), conf.append(c)

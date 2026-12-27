@@ -104,7 +104,7 @@ if __name__ == "__main__":
     from cleanfid import fid
     root = scipy.linalg.sqrtm
     fid.linalg.sqrtm = lambda a, disp=False: (root(a), 0.)  # newer SciPy dropped the argument
-    real = R / "cache/real_val"
+    real = R / f"cache/real_val{data.SCALE if data.SCALE > 1 else ''}"
     if not real.exists():
         real.mkdir()
         for n in data.split()["val"]:

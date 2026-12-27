@@ -1,6 +1,7 @@
 """VITON-HD train pairs at 512x384. Only train/ is read; the test split is never touched."""
 import csv
 import json
+import os
 import random
 from pathlib import Path
 
@@ -10,7 +11,8 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 DATA = ROOT / "high-resolution-viton-zalando-dataset/train"
 OLD = ROOT / "Jepa-VTON"
-H, W = 512, 384
+SCALE = int(os.environ.get("VTON_SCALE", 1))  # 2: 1024x768, only for arms that do not need the teacher flow
+H, W = 512 * SCALE, 384 * SCALE
 CLASSES = (5, 6, 7)  # upper clothes, dress, coat in image-parse-v3
 
 

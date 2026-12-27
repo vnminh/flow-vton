@@ -25,7 +25,7 @@ a = ap.parse_args()
 api = HfApi(token=Path(os.environ["HF_TOKEN_FILE"]).read_text().strip())
 api.create_repo(a.repo, repo_type="dataset", private=True, exist_ok=True)
 assert api.repo_info(a.repo, repo_type="dataset").private, "the repository must be private"
-done = set()
+done = {f for f in api.list_repo_files(a.repo, repo_type="dataset") if f.startswith("images/")}
 
 
 def put(src, dst):
@@ -56,11 +56,13 @@ def ready():
         yield MAIN / s, f"images/{s}.tar", (), f.exists() and f"GPh0.3: FID" in f.read_text()
     for d in sorted(ABL.glob("[AC][0-9]*")):
         f = d / "score.txt"
-        yield d, f"images/{d.name}.tar", () if d.name.startswith(("C1", "C2")) else COPIED, f.exists() and "LPIPS pattern" in f.read_text().splitlines()[-1:][0] if f.exists() and f.read_text().strip() else False
+        text = f.read_text() if f.exists() else ""
+        yield d, f"images/{d.name}.tar", () if d.name.startswith(("C1", "C2", "C6")) else COPIED, bool(text.strip()) if d.name.startswith("C6") else "LPIPS pattern" in text
 
 
 if __name__ == "__main__":
-    put(a.assets, "tai-nguyen.tar.gz")
+    if not api.file_exists(a.repo, "tai-nguyen.tar.gz", repo_type="dataset"):
+        put(a.assets, "tai-nguyen.tar.gz")
     while True:
         late = time.strftime("%H%M", time.gmtime()) >= a.deadline
         texts = [(p, f"scores/{p.name}") for p in MAIN.glob("s*_*.txt")] + [(MAIN / "s3_train.log", "scores/s3_train.log")]
@@ -71,7 +73,7 @@ if __name__ == "__main__":
             key = (dst, p.stat().st_mtime if p.exists() else 0)
             if p.exists() and p.stat().st_size and key not in done and put(str(p), dst):
                 done.add(key)
-        finished = all_done = "ABL_DONE" in ((W / "abl.log").read_text() if (W / "abl.log").exists() else "")
+        finished = all_done = all(w in ((W / f).read_text() if (W / f).exists() else "") for f, w in (("abl.log", "ABL_DONE"), ("hires.log", "HIRES_DONE")))
         for d, dst, skip, ok in ready():
             if d.exists() and dst not in done:
                 if ok or late or finished:
